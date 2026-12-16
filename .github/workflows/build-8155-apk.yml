@@ -1,0 +1,60 @@
+name: Build 23-C11 SA8155P Gundam HUD APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project bundle if uploaded via Web ZIP
+        run: |
+          if [ -f c11_gundam_hud_src.zip ]; then
+            unzip -oq c11_gundam_hud_src.zip
+          fi
+
+      - name: Sync latest HUD web assets into APK assets/www
+        run: |
+          rm -rf android-8155-app/app/src/main/assets/www
+          mkdir -p android-8155-app/app/src/main/assets/www
+          cp index.html android-8155-app/app/src/main/assets/www/
+          cp -r src schemas android-8155-app/app/src/main/assets/www/
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Accept Android SDK Licenses
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build SA8155P Debug & Release APKs
+        working-directory: android-8155-app
+        run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
+
+      - name: Collect output APKs into dist
+        run: |
+          mkdir -p dist-apks
+          find android-8155-app/app/build/outputs/apk -name "*.apk" -exec cp -v {} dist-apks/ ;
+          ls -lh dist-apks/
+
+      - name: Upload 8155 Installable APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: LeapmotorC11-23-GundamHUD-8155-APKs
+          path: dist-apks/*.apk
+          if-no-files-found: error
